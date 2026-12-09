@@ -1,0 +1,131 @@
+name: Deploy GitHub Pages
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Export Web and upload Pages artifact
+    runs-on: ubuntu-latest
+    outputs:
+      playable: ${{ steps.export.outputs.playable }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Godot 4.6.3 and export templates
+        run: |
+          set -euo pipefail
+          version="4.6.3-stable"
+          base="https://github.com/godotengine/godot/releases/download/${version}"
+          curl -fsSL "${base}/Godot_v${version}_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          chmod +x "/tmp/godot/Godot_v${version}_linux.x86_64"
+          echo "GODOT_BIN=/tmp/godot/Godot_v${version}_linux.x86_64" >> "$GITHUB_ENV"
+          curl -fsSL "${base}/Godot_v${version}_export_templates.tpz" -o /tmp/templates.tpz
+          mkdir -p "$HOME/.local/share/godot/export_templates"
+          unzip -q /tmp/templates.tpz -d /tmp/tpl
+          mv /tmp/tpl/templates "$HOME/.local/share/godot/export_templates/4.6.3.stable"
+
+      - name: Install xvfb
+        run: sudo apt-get update && sudo apt-get install -y xvfb libfontconfig1 libxcursor1 libxinerama1 libxrandr2 libxi6 libgl1 libgl1-mesa-dri
+
+      - name: Import project
+        run: '"$GODOT_BIN" --headless --path game --import'
+
+      # GDExtension libraries are packed only when the extension loads under a
+      # real display server, so export under xvfb instead of --headless.
+      # The Web preset keeps thread_support and extensions_support off so the
+      # page boots on GitHub Pages without COOP/COEP. Terrain3D's wasm stays
+      # commented out of terrain.gdextension; world_builder then uses the
+      # procedural mesh in that export.
+      - name: Export Web
+        id: export
+        continue-on-error: true
+        run: |
+          set +e
+          mkdir -p build/web
+          xvfb-run -a "$GODOT_BIN" --path game --export-release "Web" "$PWD/build/web/index.html"
+          status=$?
+          ok=0
+          if [ "$status" -eq 0 ] \
+            && [ -s build/web/index.html ] \
+            && [ -s build/web/index.wasm ] \
+            && [ -s build/web/index.pck ] \
+            && grep -q 'index\.wasm' build/web/index.html \
+            && grep -q 'index\.pck' build/web/index.html
+          then
+            ok=1
+          fi
+          if [ "$ok" -eq 1 ]; then
+            echo "playable=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "playable=false" >> "$GITHUB_OUTPUT"
+          echo "Web export failed (godot exit ${status})."
+          ls -la build/web || true
+          exit 1
+
+      - name: Publish honest fallback
+        if: always() && steps.export.outcome != 'success'
+        run: |
+          set -euo pipefail
+          rm -rf build/web
+          mkdir -p build/web
+          cp pages/unavailable/index.html build/web/index.html
+          echo "Web export failed. Deploying the static page that says the browser build is not available yet."
+
+      - name: Add .nojekyll
+        if: always()
+        run: |
+          mkdir -p build/web
+          touch build/web/.nojekyll
+
+      - name: Upload Pages artifact
+        if: always()
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: build/web
+          include-hidden-files: true
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    if: always() && needs.build.result != 'cancelled'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      # actions/deploy-pages returns 404 until a Pages site exists. The
+      # workflow token has pages:write, which is what the create-site API
+      # accepts when the caller is allowed to turn Pages on.
+      - name: Enable GitHub Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          gh api --method POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "/repos/${{ github.repository }}/pages" \
+            --raw-field build_type=workflow
+          echo "create_pages_exit:$?"
+          gh api \
+            -H "Accept: application/vnd.github+json" \
+            "/repos/${{ github.repository }}/pages"
+          echo "get_pages_exit:$?"
+
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v5

@@ -30,5 +30,10 @@ android.release.arm64 = "res://addons/terrain_3d/bin/libterrain.android.release.
 ios.debug = "res://addons/terrain_3d/bin/libterrain.ios.debug.universal.dylib"
 ios.release = "res://addons/terrain_3d/bin/libterrain.ios.release.universal.dylib"
 
-web.debug = "res://addons/terrain_3d/bin/libterrain.web.debug.wasm32.wasm"
-web.release = "res://addons/terrain_3d/bin/libterrain.web.release.wasm32.wasm"
+; These wasm files are dylink side modules. The GitHub Pages export uses the
+; official single-threaded template with extensions support off, because Pages
+; does not send COOP/COEP. Declaring the libraries makes that export copy them
+; and then fail to boot. Desktop, Android, and iOS still load Terrain3D; the
+; web build falls back to the procedural mesh in world_builder.gd.
+; web.debug = "res://addons/terrain_3d/bin/libterrain.web.debug.wasm32.wasm"
+; web.release = "res://addons/terrain_3d/bin/libterrain.web.release.wasm32.wasm"
