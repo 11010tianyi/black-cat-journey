@@ -18,7 +18,9 @@ const NATURE := "res://assets/nature/%s.fbx"
 
 var _noise := FastNoiseLite.new()
 var _detail := FastNoiseLite.new()
-var _terrain: Terrain3D
+# Untyped on purpose. The web export has no GDExtension, and a Terrain3D
+# annotation is a parse error there, which would skip the mesh fallback.
+var _terrain
 
 func _ready() -> void:
 	_noise.seed = 20260528
@@ -43,7 +45,7 @@ func height_at(x: float, z: float) -> float:
 	return ridge + roll
 
 func _build_terrain3d() -> void:
-	_terrain = Terrain3D.new()
+	_terrain = ClassDB.instantiate("Terrain3D")
 	_terrain.name = "Terrain3D"
 	_terrain.vertex_spacing = vertex_spacing
 	_terrain.region_size = region_size
