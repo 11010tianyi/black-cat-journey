@@ -37,3 +37,5 @@ import/blender/enabled=false
 [rendering]
 
 environment/defaults/default_clear_color=Color(0.03, 0.035, 0.045, 1)
+renderer/rendering_method="forward_plus"
+renderer/rendering_method.web="gl_compatibility"
