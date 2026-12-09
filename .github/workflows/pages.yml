@@ -45,8 +45,10 @@ jobs:
 
       # GDExtension libraries are packed only when the extension loads under a
       # real display server, so export under xvfb instead of --headless.
-      # The playable scene does not use Terrain3D, and thread_support stays
-      # false so the page can boot on GitHub Pages without COOP/COEP headers.
+      # The Web preset keeps thread_support and extensions_support off so the
+      # page boots on GitHub Pages without COOP/COEP. Terrain3D's wasm stays
+      # commented out of terrain.gdextension; world_builder then uses the
+      # procedural mesh in that export.
       - name: Export Web
         id: export
         continue-on-error: true
