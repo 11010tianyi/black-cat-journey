@@ -105,6 +105,25 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # actions/deploy-pages returns 404 until a Pages site exists. The
+      # workflow token has pages:write, which is what the create-site API
+      # accepts when the caller is allowed to turn Pages on.
+      - name: Enable GitHub Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          gh api --method POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "/repos/${{ github.repository }}/pages" \
+            --raw-field build_type=workflow
+          echo "create_pages_exit:$?"
+          gh api \
+            -H "Accept: application/vnd.github+json" \
+            "/repos/${{ github.repository }}/pages"
+          echo "get_pages_exit:$?"
+
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v5
